@@ -301,6 +301,44 @@ fn validate_artifact(artifact: &Artifact) -> Result<()> {
     Ok(())
 }
 
+fn platform_target() -> Result<&'static str> {
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    {
+        Ok("x86_64-pc-windows-msvc")
+    }
+    #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
+    {
+        Ok("aarch64-pc-windows-msvc")
+    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        Ok("x86_64-unknown-linux-gnu")
+    }
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    {
+        Ok("aarch64-unknown-linux-gnu")
+    }
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    {
+        Ok("x86_64-apple-darwin")
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        Ok("aarch64-apple-darwin")
+    }
+    #[cfg(not(any(
+        all(target_os = "windows", target_arch = "x86_64"),
+        all(target_os = "windows", target_arch = "aarch64"),
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "linux", target_arch = "aarch64"),
+        all(target_os = "macos", target_arch = "x86_64"),
+        all(target_os = "macos", target_arch = "aarch64"),
+    )))]
+    {
+        bail!("unsupported updater platform")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -415,7 +453,7 @@ mod tests {
                 } else {
                     manifest.as_slice()
                 };
-                let mut response = format!("HTTP/1.1 200 OK\r\nConnection: close\r\n");
+                let mut response = "HTTP/1.1 200 OK\r\nConnection: close\r\n".to_string();
                 if content_length || request.starts_with("GET /manifest") {
                     response.push_str(&format!("Content-Length: {}\r\n", body.len()));
                 }
@@ -510,43 +548,5 @@ mod tests {
         };
         assert!(check(&config, "1.1.0").await.is_err());
         task.await.unwrap();
-    }
-}
-
-fn platform_target() -> Result<&'static str> {
-    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-    {
-        return Ok("x86_64-pc-windows-msvc");
-    }
-    #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
-    {
-        return Ok("aarch64-pc-windows-msvc");
-    }
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    {
-        return Ok("x86_64-unknown-linux-gnu");
-    }
-    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-    {
-        return Ok("aarch64-unknown-linux-gnu");
-    }
-    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-    {
-        return Ok("x86_64-apple-darwin");
-    }
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    {
-        return Ok("aarch64-apple-darwin");
-    }
-    #[cfg(not(any(
-        all(target_os = "windows", target_arch = "x86_64"),
-        all(target_os = "windows", target_arch = "aarch64"),
-        all(target_os = "linux", target_arch = "x86_64"),
-        all(target_os = "linux", target_arch = "aarch64"),
-        all(target_os = "macos", target_arch = "x86_64"),
-        all(target_os = "macos", target_arch = "aarch64"),
-    )))]
-    {
-        bail!("unsupported updater platform")
     }
 }

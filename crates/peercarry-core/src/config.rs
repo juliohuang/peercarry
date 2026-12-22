@@ -11,7 +11,7 @@ use crate::paths;
 
 pub const DEFAULT_PORT: u16 = 5199;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub ui: UiConfig,
@@ -294,22 +294,6 @@ pub struct StorageConfig {
     pub dedupe: bool,
     pub download_dir: Option<PathBuf>,
     pub data_dir: Option<PathBuf>,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            ui: UiConfig::default(),
-            node: NodeConfig::default(),
-            network: NetworkConfig::default(),
-            limits: LimitsConfig::default(),
-            storage: StorageConfig::default(),
-            mobile: MobileConfig::default(),
-            updates: UpdateSettings::default(),
-            ai_token: None,
-            apps: Vec::new(),
-        }
-    }
 }
 
 impl Default for NodeConfig {

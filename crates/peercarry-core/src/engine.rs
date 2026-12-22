@@ -263,7 +263,7 @@ impl Engine {
             .store
             .list(self.config.storage.history_limit.max(1), None)?;
         // Newest first, so the first one seen for a fingerprint survives.
-        entries.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        entries.sort_by_key(|a| std::cmp::Reverse(a.created_at));
 
         let mut seen: HashSet<String> = HashSet::new();
         let mut removed = 0;

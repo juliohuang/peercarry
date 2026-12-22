@@ -278,6 +278,7 @@ impl Coordinator {
 
     /// Reserve each operation before execution. Even execution failure must not
     /// retry the same command (especially OTP/password/submit operations).
+    #[allow(clippy::too_many_arguments)]
     pub fn authorize(
         &mut self,
         id: u64,
@@ -318,6 +319,7 @@ impl Coordinator {
     /// Host-side crop of an in-memory RGBA fixture/capture. Native capture must
     /// refresh the epoch on geometry changes before supplying another frame.
     /// Caller owns transient buffers; this method never logs or persists pixels.
+    #[allow(clippy::too_many_arguments)]
     pub fn crop_rgba(
         &mut self,
         id: u64,

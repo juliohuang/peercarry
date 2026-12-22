@@ -492,10 +492,12 @@ impl PeerClient {
             write_response_to_part(
                 resp,
                 &part,
-                mode_append,
-                total,
-                self.max_transfer_bytes,
-                self.transfer_idle_timeout,
+                PartWriteOptions {
+                    append: mode_append,
+                    total,
+                    limit: self.max_transfer_bytes,
+                    idle: self.transfer_idle_timeout,
+                },
                 progress,
                 cancel,
             )
@@ -607,7 +609,7 @@ impl PeerClient {
             }
         }
 
-        merged.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        merged.sort_by_key(|a| std::cmp::Reverse(a.created_at));
         merged.dedup_by(|a, b| a.id == b.id);
         Ok(merged)
     }
@@ -800,16 +802,26 @@ fn validate_partial_response(
     Ok(())
 }
 
-async fn write_response_to_part(
-    resp: reqwest::Response,
-    part: &Path,
+struct PartWriteOptions {
     append: bool,
     total: u64,
     limit: u64,
     idle: Duration,
+}
+
+async fn write_response_to_part(
+    resp: reqwest::Response,
+    part: &Path,
+    opts: PartWriteOptions,
     progress: Option<&(dyn Fn(u64, Option<u64>) + Send + Sync)>,
     cancel: Option<&CancellationToken>,
 ) -> Result<()> {
+    let PartWriteOptions {
+        append,
+        total,
+        limit,
+        idle,
+    } = opts;
     let mut stream = resp.bytes_stream();
     let mut file = if append {
         tokio::fs::OpenOptions::new()

@@ -203,7 +203,7 @@ fn prune(path: &Path) -> Result<(), AiEventError> {
         }
     }
     if all.len() > MAX_EVENTS {
-        all.sort_by(|a, b| a.0.cmp(&b.0));
+        all.sort_by_key(|a| a.0);
         let mut table = tx
             .open_table(TABLE)
             .map_err(|e| AiEventError::Storage(e.to_string()))?;
@@ -243,7 +243,7 @@ pub fn list_events(path: &Path) -> Result<Vec<AiEvent>, AiEventError> {
                 .map_err(|e| AiEventError::Storage(e.to_string()))?,
         );
     }
-    events.sort_by(|a: &AiEvent, b: &AiEvent| b.sequence.cmp(&a.sequence));
+    events.sort_by_key(|a: &AiEvent| std::cmp::Reverse(a.sequence));
     Ok(events)
 }
 

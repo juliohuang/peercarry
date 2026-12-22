@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
 description = "Core library for peercarry: P2P clipboard sharing over a Tailscale tailnet"
 
 [dependencies]

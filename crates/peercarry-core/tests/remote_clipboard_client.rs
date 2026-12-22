@@ -19,7 +19,7 @@ use tokio::net::TcpListener;
 
 #[derive(Clone)]
 enum CaptureMode {
-    Entry(Entry),
+    Entry(Box<Entry>),
     Status(StatusCode),
     Redirect,
 }
@@ -127,7 +127,7 @@ async fn capture_remote_sends_shared_token_and_returns_entry() {
     let token = "synthetic-shared-token";
     let state = MockState {
         expected_token: Some(token.into()),
-        mode: CaptureMode::Entry(synthetic_entry()),
+        mode: CaptureMode::Entry(Box::new(synthetic_entry())),
         capture_hits: Arc::new(AtomicUsize::new(0)),
         redirect_hits: Arc::new(AtomicUsize::new(0)),
     };
