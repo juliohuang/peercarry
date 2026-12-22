@@ -6,6 +6,7 @@
 
 mod blobs;
 mod notebook;
+mod notebook_sync;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -17,9 +18,8 @@ use crate::error::{Error, Result};
 use crate::model::{Entry, EntryId};
 use crate::paths;
 
-pub(crate) use notebook::{
-    NotebookPublishOutcome, NotebookResolveOutcome, NotebookWriteOutcome, SyncApplyOutcome,
-};
+pub(crate) use notebook::{NotebookPublishOutcome, NotebookWriteOutcome};
+pub(crate) use notebook_sync::{NotebookResolveOutcome, SyncApplyOutcome};
 
 /// `id -> JSON(Entry)`
 pub(super) const ENTRIES: TableDefinition<&str, &[u8]> = TableDefinition::new("entries");
