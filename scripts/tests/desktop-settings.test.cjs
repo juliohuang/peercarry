@@ -5,7 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const core = path.join(__dirname, '../../crates/peercarry-core');
-const timeline = fs.readFileSync(path.join(core, 'timeline.html'), 'utf8');
+const timelineScript = ['app.js', 'ai-alerts.js', 'phone-pairing.js', 'settings.js', 'workbench.js']
+  .map(name => fs.readFileSync(path.join(core, 'timeline', name), 'utf8')).join('\n');
 const locale = fs.readFileSync(path.join(core, 'ui-locale.js'), 'utf8');
 const preferences = fs.readFileSync(path.join(core, 'device-preferences.js'), 'utf8');
 
@@ -104,7 +105,7 @@ async function fixture({ zh = false, notebook } = {}) {
   if (notebook) s.PeerCarryNotebook = { mount: (_root, options) => { s.notebookOptions = options; return notebook; } };
   s.fetch = async (url, init = {}) => { calls.push({ url, init }); return url === '/v1/desktop/settings' ? ok(envelope(s)) : ok([]); };
   vm.createContext(s); vm.runInContext(locale, s); vm.runInContext(preferences, s);
-  vm.runInContext(timeline.match(/<script>([\s\S]*?)<\/script>/)[1], s);
+  vm.runInContext(timelineScript, s);
   await new Promise(resolve => setImmediate(resolve));
   return { s, element, calls, storageWrites, timers, async tick(delay = 500) {
     const timer = [...timers].find(([, item]) => item.delay === delay);

@@ -1,13 +1,14 @@
-﻿const test = require('node:test');
+const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const html = fs.readFileSync(path.join(__dirname, '../../crates/peercarry-core/timeline.html'), 'utf8');
+const appScript = fs.readFileSync(path.join(__dirname, '../../crates/peercarry-core/timeline/app.js'), 'utf8');
+const workbenchScript = fs.readFileSync(path.join(__dirname, '../../crates/peercarry-core/timeline/workbench.js'), 'utf8');
 const preferencesScript = fs.readFileSync(path.join(__dirname, '../../crates/peercarry-core/device-preferences.js'), 'utf8');
 const { create: createPreferences, KEY, WORKBENCH_KEY } = require('../../crates/peercarry-core/device-preferences.js');
-const workbench = html.match(/\/\* ------------------------------------------------------------ workbench \*\/([\s\S]*?)\/\* ------------------------------------------------------------ native files \*\//)?.[1];
+const workbench = workbenchScript.match(/\/\* ------------------------------------------------------------ workbench \*\/([\s\S]*?)\/\* ------------------------------------------------------------ native files \*\//)?.[1];
 assert.ok(workbench, 'workbench script markers should exist');
 
 class Element {
@@ -205,9 +206,8 @@ test('storage failure keeps an explicit target in memory and fetch denial stays 
 });
 
 test('timeline keyboard handling refreshes search Enter, applies page Enter, and ignores IME Enter', () => {
-  const start = html.indexOf("document.addEventListener('keydown'", html.indexOf('function moveSelection('));
-  const end = html.indexOf('/* ------------------------------------------------------------ AI task alerts */', start);
-  assert.ok(start >= 0 && end > start, 'keyboard handler markers should exist');
+  const start = appScript.indexOf("document.addEventListener('keydown'", appScript.indexOf('function moveSelection('));
+  assert.ok(start >= 0, 'keyboard handler markers should exist');
   const elements = new Map();
   const document = {
     getElementById(id) { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); },
@@ -224,7 +224,7 @@ test('timeline keyboard handling refreshes search Enter, applies page Enter, and
     refresh: () => { actions.refreshes++; },
     moveSelection() {}, togglePin() {}, clearTimeout() {}, setTimeout() { return 1; },
   };
-  vm.runInNewContext(html.slice(start, end), sandbox, { filename: 'timeline.html#keyboard' });
+  vm.runInNewContext(appScript.slice(start), sandbox, { filename: 'timeline/app.js#keyboard' });
 
   const event = (target, isComposing = false) => ({
     key: 'Enter', target, isComposing, ctrlKey: false, metaKey: false,

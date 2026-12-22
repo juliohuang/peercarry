@@ -59,6 +59,8 @@ async fn desktop_ui_works_with_peer_auth_but_rejects_remote_and_cross_origin_con
     for path in [
         "/",
         "/quick",
+        "/assets/timeline.css",
+        "/assets/timeline.js",
         "/assets/ui-locale.js",
         "/assets/transfer-center.js",
         "/v1/desktop/language",
@@ -75,6 +77,8 @@ async fn desktop_ui_works_with_peer_auth_but_rejects_remote_and_cross_origin_con
     }
     for path in [
         "/quick",
+        "/assets/timeline.css",
+        "/assets/timeline.js",
         "/assets/ui-locale.js",
         "/assets/transfer-center.js",
         "/v1/desktop/language",

@@ -233,7 +233,19 @@ async fn notebook_script() -> impl IntoResponse {
             header::CONTENT_TYPE,
             "application/javascript; charset=utf-8",
         )],
-        include_str!("../notebook.js"),
+        concat!(
+            include_str!("../notebook/markdown.js"),
+            "\n",
+            include_str!("../notebook/sync.js"),
+            "\n",
+            include_str!("../notebook/conflicts.js"),
+            "\n",
+            include_str!("../notebook/clipboard.js"),
+            "\n",
+            include_str!("../notebook/editor.js"),
+            "\n",
+            include_str!("../notebook.js"),
+        ),
     )
 }
 

@@ -7,7 +7,8 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '../../crates/peercarry-core');
 const localeScript = fs.readFileSync(path.join(root, 'ui-locale.js'), 'utf8');
 const preferencesScript = fs.readFileSync(path.join(root, 'device-preferences.js'), 'utf8');
-const timeline = fs.readFileSync(path.join(root, 'timeline.html'), 'utf8');
+const timelineScript = ['app.js', 'ai-alerts.js', 'phone-pairing.js', 'settings.js', 'workbench.js']
+  .map(name => fs.readFileSync(path.join(root, 'timeline', name), 'utf8')).join('\n');
 function context(native, navigator = {}) {
   const sandbox = { __PEERCARRY_LANG__: native, navigator, document: { documentElement: {} } };
   sandbox.window = sandbox;
@@ -87,7 +88,7 @@ async function workspace(native, browser, notebookApi) {
     },
   });
   vm.runInContext(preferencesScript, s);
-  vm.runInContext(timeline.match(/<script>([\s\S]*?)<\/script>/)[1], s);
+  vm.runInContext(timelineScript, s);
   await new Promise(resolve => setImmediate(resolve));
   return { s, elements, calls, notebookOptions: s.__NOTEBOOK_MOUNT_OPTIONS__ };
 }
