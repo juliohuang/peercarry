@@ -238,12 +238,7 @@ async fn queued_send_waits_for_exact_offline_peer_then_pushes_saved_entry_once()
     };
     app.store.insert(&entry).unwrap();
     let status_file = root.join("tailnet-status.json");
-    let script = root.join("fake-tailscale.cmd");
-    std::fs::write(
-        &script,
-        format!("@echo off\r\ntype \"{}\"\r\n", status_file.display()),
-    )
-    .unwrap();
+    let script = write_fake_tailscale(&root, &status_file);
     std::env::set_var("PEERCARRY_TAILSCALE", &script);
     let write_status = |online: bool| {
         let value = json!({"Self":{"ID":"local","HostName":"local","OS":"windows","TailscaleIPs":["127.0.0.1"]},"Peer":{"peer-1":{"ID":"peer-1","HostName":"mock-peer","DNSName":"mock-peer.tailnet.","OS":"windows","TailscaleIPs":["127.0.0.1"],"Online":online}}});
@@ -309,6 +304,31 @@ fn jobs_path(root: &Path) -> PathBuf {
     root.join("transfer-jobs")
 }
 
+fn write_fake_tailscale(root: &Path, status_file: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let script = root.join("fake-tailscale.cmd");
+        std::fs::write(
+            &script,
+            format!("@echo off\r\ntype \"{}\"\r\n", status_file.display()),
+        )
+        .unwrap();
+        script
+    }
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        let script = root.join("fake-tailscale.sh");
+        let quoted = status_file.display().to_string().replace('\'', "'\\''");
+        std::fs::write(&script, format!("#!/bin/sh\ncat '{quoted}'\n")).unwrap();
+        let mut perms = std::fs::metadata(&script).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&script, perms).unwrap();
+        script
+    }
+}
+
 #[tokio::test]
 async fn download_retry_reuses_completed_file_without_writing_clipboard() {
     let _guard = ENV_LOCK.lock().await;
@@ -362,12 +382,7 @@ async fn download_retry_reuses_completed_file_without_writing_clipboard() {
     let peer_addr = peer_listener.local_addr().unwrap();
     let peer_task = tokio::spawn(async move { axum::serve(peer_listener, peer).await.unwrap() });
     let status_file = root.join("status.json");
-    let script = root.join("fake-tailscale.cmd");
-    std::fs::write(
-        &script,
-        format!("@echo off\r\ntype \"{}\"\r\n", status_file.display()),
-    )
-    .unwrap();
+    let script = write_fake_tailscale(&root, &status_file);
     std::env::set_var("PEERCARRY_TAILSCALE", &script);
     let status = json!({"Self":{"ID":"local","HostName":"local","OS":"windows","TailscaleIPs":["127.0.0.1"]},"Peer":{"peer-download":{"ID":"peer-download","HostName":"mock-source","OS":"windows","TailscaleIPs":["127.0.0.1"],"Online":true}}});
     std::fs::write(&status_file, serde_json::to_vec(&status).unwrap()).unwrap();
