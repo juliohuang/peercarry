@@ -61,14 +61,23 @@ impl PeerClient {
         })
     }
 
-    fn request(&self, method: reqwest::Method, url: &str) -> reqwest::RequestBuilder {
-        let mut req = self.http.request(method, url);
+    pub(super) fn build_request(
+        &self,
+        client: &reqwest::Client,
+        method: reqwest::Method,
+        url: &str,
+    ) -> reqwest::RequestBuilder {
+        let mut req = client.request(method, url);
         if let Some(token) = &self.token {
             if !token.is_empty() {
                 req = req.header(protocol::TOKEN_HEADER, token);
             }
         }
         req
+    }
+
+    fn request(&self, method: reqwest::Method, url: &str) -> reqwest::RequestBuilder {
+        self.build_request(&self.http, method, url)
     }
 
     pub async fn hello(&self, addr: &str) -> Result<protocol::HelloResponse> {

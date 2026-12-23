@@ -170,7 +170,7 @@ fn main() -> Result<()> {
     let mut state = AppState::default();
     let _ = tx.send(Command::Refresh);
 
-    let loop_tx = tx.clone();
+    let loop_tx = tx;
     // The daemon's local port, for the timeline page link.
     let timeline_port = config.network.port;
     // The app window with the timeline + settings page; one instance, the

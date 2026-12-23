@@ -136,14 +136,9 @@ pub(super) async fn create_item(State(state): State<AppState>, request: Request)
     if let Err(error) = validate_item(&item) {
         return error.into_response();
     }
-    let _bytes = match serde_json::to_vec(&item) {
-        Ok(bytes) if bytes.len() <= MAX_RECORD_BYTES => bytes,
-        Ok(_) => {
-            return ApiError::PayloadTooLarge("record_too_large", "笔记内容超过单条记录限制")
-                .into_response()
-        }
-        Err(_) => return storage_failure(),
-    };
+    if let Err(response) = check_record_size(&item) {
+        return response;
+    }
     match state
         .store
         .create_notebook_local(&item, MAX_NOTEBOOK_ITEMS, MAX_NOTEBOOK_TOTAL_BYTES)
@@ -152,12 +147,9 @@ pub(super) async fn create_item(State(state): State<AppState>, request: Request)
             Ok(Some(snapshot)) => snapshot_response(snapshot, StatusCode::CREATED),
             _ => storage_failure(),
         },
-        Ok(NotebookWriteOutcome::Conflict { current_revision }) => ApiError::Conflict {
-            error: "revision_conflict",
-            message: "笔记版本冲突，请重新加载",
-            current_revision: Some(current_revision),
+        Ok(NotebookWriteOutcome::Conflict { current_revision }) => {
+            revision_conflict(current_revision)
         }
-        .into_response(),
         Ok(NotebookWriteOutcome::SyncConflict {
             current_revision,
             conflict_count,
@@ -196,18 +188,11 @@ pub(super) async fn update_item(
         Ok(request) => request,
         Err(error) => return error.into_response(),
     };
-    let snapshot = match state.store.get_notebook_snapshot(&id) {
-        Ok(Some(snapshot)) => snapshot,
-        Ok(None) => return ApiError::NotFound.into_response(),
-        Err(_) => return storage_failure(),
+    let (mut item, next_revision) = match load_editable_item(&state, &id, request.expected_revision)
+    {
+        Ok(editable) => editable,
+        Err(response) => return response,
     };
-    if snapshot.conflict_count > 0 {
-        return sync_conflict(snapshot.item.revision, snapshot.conflict_count);
-    }
-    let mut item = snapshot.item;
-    if item.revision != request.expected_revision {
-        return revision_conflict(item.revision);
-    }
     if item.trashed {
         return ApiError::Conflict {
             error: "item_trashed",
@@ -219,14 +204,6 @@ pub(super) async fn update_item(
     if item.kind != request.kind {
         return ApiError::Invalid("kind_immutable", "笔记类型创建后不能更改").into_response();
     }
-    let Some(next_revision) = item.revision.checked_add(1) else {
-        return ApiError::Conflict {
-            error: "revision_exhausted",
-            message: "笔记版本号已达到上限",
-            current_revision: Some(item.revision),
-        }
-        .into_response();
-    };
     item.title = request.title;
     item.markdown = request.markdown;
     item.tasks = request.tasks;
@@ -252,18 +229,11 @@ pub(super) async fn trash_item(
         Ok(request) => request,
         Err(error) => return error.into_response(),
     };
-    let snapshot = match state.store.get_notebook_snapshot(&id) {
-        Ok(Some(snapshot)) => snapshot,
-        Ok(None) => return ApiError::NotFound.into_response(),
-        Err(_) => return storage_failure(),
+    let (mut item, next_revision) = match load_editable_item(&state, &id, request.expected_revision)
+    {
+        Ok(editable) => editable,
+        Err(response) => return response,
     };
-    if snapshot.conflict_count > 0 {
-        return sync_conflict(snapshot.item.revision, snapshot.conflict_count);
-    }
-    let mut item = snapshot.item;
-    if item.revision != request.expected_revision {
-        return revision_conflict(item.revision);
-    }
     if item.trashed {
         return ApiError::Conflict {
             error: "already_trashed",
@@ -272,14 +242,6 @@ pub(super) async fn trash_item(
         }
         .into_response();
     }
-    let Some(next_revision) = item.revision.checked_add(1) else {
-        return ApiError::Conflict {
-            error: "revision_exhausted",
-            message: "笔记版本号已达到上限",
-            current_revision: Some(item.revision),
-        }
-        .into_response();
-    };
     item.trashed = true;
     item.revision = next_revision;
     item.updated_at = Utc::now();
@@ -299,18 +261,11 @@ pub(super) async fn restore_item(
         Ok(request) => request,
         Err(error) => return error.into_response(),
     };
-    let snapshot = match state.store.get_notebook_snapshot(&id) {
-        Ok(Some(snapshot)) => snapshot,
-        Ok(None) => return ApiError::NotFound.into_response(),
-        Err(_) => return storage_failure(),
+    let (mut item, next_revision) = match load_editable_item(&state, &id, request.expected_revision)
+    {
+        Ok(editable) => editable,
+        Err(response) => return response,
     };
-    if snapshot.conflict_count > 0 {
-        return sync_conflict(snapshot.item.revision, snapshot.conflict_count);
-    }
-    let mut item = snapshot.item;
-    if item.revision != request.expected_revision {
-        return revision_conflict(item.revision);
-    }
     if !item.trashed {
         return ApiError::Conflict {
             error: "not_trashed",
@@ -319,14 +274,6 @@ pub(super) async fn restore_item(
         }
         .into_response();
     }
-    let Some(next_revision) = item.revision.checked_add(1) else {
-        return ApiError::Conflict {
-            error: "revision_exhausted",
-            message: "笔记版本号已达到上限",
-            current_revision: Some(item.revision),
-        }
-        .into_response();
-    };
     item.trashed = false;
     item.revision = next_revision;
     item.updated_at = Utc::now();
@@ -410,15 +357,54 @@ pub(super) async fn publish_item(
     }
 }
 
-fn save_updated_item(state: &AppState, item: &NotebookItem, expected_revision: u64) -> Response {
-    let _bytes = match serde_json::to_vec(item) {
-        Ok(bytes) if bytes.len() <= MAX_RECORD_BYTES => bytes,
-        Ok(_) => {
-            return ApiError::PayloadTooLarge("record_too_large", "笔记内容超过单条记录限制")
-                .into_response()
-        }
-        Err(_) => return storage_failure(),
+#[allow(clippy::result_large_err)]
+fn load_editable_item(
+    state: &AppState,
+    id: &str,
+    expected_revision: u64,
+) -> std::result::Result<(NotebookItem, u64), Response> {
+    let snapshot = match state.store.get_notebook_snapshot(id) {
+        Ok(Some(snapshot)) => snapshot,
+        Ok(None) => return Err(ApiError::NotFound.into_response()),
+        Err(_) => return Err(storage_failure()),
     };
+    if snapshot.conflict_count > 0 {
+        return Err(sync_conflict(
+            snapshot.item.revision,
+            snapshot.conflict_count,
+        ));
+    }
+    let item = snapshot.item;
+    if item.revision != expected_revision {
+        return Err(revision_conflict(item.revision));
+    }
+    let Some(next_revision) = item.revision.checked_add(1) else {
+        return Err(ApiError::Conflict {
+            error: "revision_exhausted",
+            message: "笔记版本号已达到上限",
+            current_revision: Some(item.revision),
+        }
+        .into_response());
+    };
+    Ok((item, next_revision))
+}
+
+#[allow(clippy::result_large_err)]
+fn check_record_size(item: &NotebookItem) -> std::result::Result<(), Response> {
+    match serde_json::to_vec(item) {
+        Ok(bytes) if bytes.len() <= MAX_RECORD_BYTES => Ok(()),
+        Ok(_) => Err(
+            ApiError::PayloadTooLarge("record_too_large", "笔记内容超过单条记录限制")
+                .into_response(),
+        ),
+        Err(_) => Err(storage_failure()),
+    }
+}
+
+fn save_updated_item(state: &AppState, item: &NotebookItem, expected_revision: u64) -> Response {
+    if let Err(response) = check_record_size(item) {
+        return response;
+    }
     match state.store.update_notebook_local(
         item,
         expected_revision,

@@ -167,15 +167,16 @@ class _LoginAssistPageState extends State<LoginAssistPage>
       if (!mounted || current != generation) return;
       clearPrivate();
       final code = e is LoginAssistException ? e.code : '';
-      if (['UNAUTHORIZED', 'CONNECTION_FAILED', 'DISCONNECTED']
-          .contains(code)) {
+      final disconnected = const [
+        'UNAUTHORIZED',
+        'CONNECTION_FAILED',
+        'DISCONNECTED',
+      ].contains(code);
+      if (disconnected) {
         stop();
       }
       message = '';
-      messageKey =
-          ['UNAUTHORIZED', 'CONNECTION_FAILED', 'DISCONNECTED'].contains(code)
-              ? 'loginSessionFailed'
-              : 'loginActionFailed';
+      messageKey = disconnected ? 'loginSessionFailed' : 'loginActionFailed';
     } finally {
       if (mounted && current == generation) setState(() => busy = false);
     }

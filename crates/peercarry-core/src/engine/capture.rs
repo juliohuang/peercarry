@@ -25,7 +25,7 @@ impl Engine {
                 height,
                 rgba,
             } => self.entry_from_image(width, height, rgba)?,
-            ClipboardPayload::Files(files) => self.entry_from_files(files)?,
+            ClipboardPayload::Files(files) => self.entry_from_files(files),
         };
 
         // Copying the same thing twice should not fill the history with
@@ -85,7 +85,7 @@ impl Engine {
             )));
         }
 
-        let entry = self.entry_from_files(clipboard::describe_paths(paths))?;
+        let entry = self.entry_from_files(clipboard::describe_paths(paths));
 
         // Same dedupe contract as clipboard capture: content already in the
         // history is pointed at, not copied.
@@ -283,11 +283,11 @@ impl Engine {
     }
 
     /// Files are recorded as references only - the bytes are never copied here.
-    fn entry_from_files(&self, files: Vec<FileRef>) -> Result<Entry> {
+    fn entry_from_files(&self, files: Vec<FileRef>) -> Entry {
         let mut entry = self.new_entry(EntryKind::Files);
         entry.size = files.iter().map(|f| f.size).sum();
         entry.files = Some(files);
         entry.preview = entry.build_preview();
-        Ok(entry)
+        entry
     }
 }

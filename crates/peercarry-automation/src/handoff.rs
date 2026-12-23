@@ -118,10 +118,9 @@ mod tests {
         assert!(rx.recv_timeout(Duration::from_millis(30)).is_err());
         drop(operation);
         let lease = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        let next = gate.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         let worker = std::thread::spawn(move || {
-            let _guard = next.enter(&StopToken::default()).unwrap();
+            let _guard = gate.enter(&StopToken::default()).unwrap();
             tx.send(()).unwrap();
         });
         assert!(rx.recv_timeout(Duration::from_millis(30)).is_err());

@@ -27,6 +27,14 @@ pub(super) fn group_id(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
 }
 
+pub(super) fn active_group(config: &Config) -> Option<String> {
+    config
+        .ai_token
+        .as_deref()
+        .filter(|t| t.len() >= 32)
+        .map(group_id)
+}
+
 #[derive(Default)]
 pub(super) struct Monitor {
     pub(super) initialized: bool,
@@ -43,6 +51,71 @@ pub(super) struct Monitor {
     pub(super) sync_group: Option<String>,
     pub(super) baseline_sources: HashSet<String>,
     pub(super) baseline_pending: HashSet<String>,
+}
+
+pub(super) struct MonitorRollback {
+    enabled: bool,
+    alerts: VecDeque<(String, String)>,
+    selection: Option<ReceiverSelection>,
+    sync_devices: BTreeMap<String, String>,
+    pub(super) sync_configured: bool,
+    dirty: bool,
+    baseline_pending: HashSet<String>,
+    sync_group: Option<String>,
+    baseline_sources: HashSet<String>,
+}
+
+impl MonitorRollback {
+    pub(super) fn capture(m: &Monitor) -> Self {
+        Self {
+            enabled: m.enabled,
+            alerts: m.alerts.clone(),
+            selection: m.selection.clone(),
+            sync_devices: m.sync_devices.clone(),
+            sync_configured: m.sync_configured,
+            dirty: m.dirty,
+            baseline_pending: m.baseline_pending.clone(),
+            sync_group: m.sync_group.clone(),
+            baseline_sources: m.baseline_sources.clone(),
+        }
+    }
+
+    pub(super) fn changed_receiver(&self, m: &Monitor) -> bool {
+        self.enabled != m.enabled
+            || self.alerts != m.alerts
+            || self.selection != m.selection
+            || self.sync_devices != m.sync_devices
+            || self.sync_configured != m.sync_configured
+            || self.baseline_pending != m.baseline_pending
+    }
+
+    pub(super) fn restore(self, m: &mut Monitor) {
+        m.enabled = self.enabled;
+        m.alerts = self.alerts;
+        m.selection = self.selection;
+        m.sync_devices = self.sync_devices;
+        m.sync_configured = self.sync_configured;
+        m.dirty = self.dirty;
+        m.baseline_pending = self.baseline_pending;
+        m.sync_group = self.sync_group;
+        m.baseline_sources = self.baseline_sources;
+    }
+
+    pub(super) fn restore_after_poll_save_failure(self, m: &mut Monitor) {
+        m.enabled = self.enabled;
+        m.alerts = self.alerts;
+        m.selection = self.selection;
+        m.baseline_pending = self.baseline_pending;
+        m.dirty = true;
+        m.baseline_sources = self.baseline_sources;
+        m.sync_devices.clear();
+    }
+}
+
+pub(super) fn seed_baseline_pending(m: &mut Monitor) {
+    m.baseline_pending = m.baseline_sources.clone();
+    m.baseline_pending.extend(m.devices.keys().cloned());
+    m.baseline_pending.insert("local".into());
 }
 
 static MONITOR: OnceLock<Mutex<Monitor>> = OnceLock::new();
@@ -141,10 +214,7 @@ pub(super) fn merge_selection(m: &mut Monitor, remote: ReceiverSelection, group:
             m.alerts.clear();
             m.dirty = true;
             if enabled && !previous_enabled {
-                m.baseline_pending = m.baseline_sources.clone();
-                let device_keys = m.devices.keys().cloned().collect::<Vec<_>>();
-                m.baseline_pending.extend(device_keys);
-                m.baseline_pending.insert("local".into());
+                seed_baseline_pending(m);
             }
         }
     }
@@ -154,12 +224,7 @@ pub(super) fn receiver_active(m: &Monitor, config: &Config) -> bool {
     if !m.enabled {
         return false;
     }
-    let group = config
-        .ai_token
-        .as_deref()
-        .filter(|t| t.len() >= 32)
-        .map(group_id);
-    match group {
+    match active_group(config) {
         Some(group) => {
             m.sync_group.as_deref() == Some(group.as_str())
                 && m.selection

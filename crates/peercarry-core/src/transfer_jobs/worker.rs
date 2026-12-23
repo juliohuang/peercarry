@@ -26,14 +26,7 @@ pub(super) async fn worker(s: Service) {
             let now = Utc::now();
             let mut changed = false;
             for j in &mut st.jobs {
-                if !matches!(
-                    j.status,
-                    JobStatus::Completed
-                        | JobStatus::Failed
-                        | JobStatus::Cancelled
-                        | JobStatus::Expired
-                ) && j.expires_at <= now
-                {
+                if !j.status.is_terminal() && j.expires_at <= now {
                     j.status = JobStatus::Expired;
                     j.updated_at = now;
                     j.error = Some("transfer expired".into());

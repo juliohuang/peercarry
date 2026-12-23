@@ -315,7 +315,7 @@ pub(super) async fn sync_peer_pages_at_endpoint(
             return;
         }
         let completed = page.next_after.is_none();
-        let next_cursor = page.next_after.clone();
+        let next_cursor = page.next_after;
         match store.apply_sync_page(
             node_id,
             generation,

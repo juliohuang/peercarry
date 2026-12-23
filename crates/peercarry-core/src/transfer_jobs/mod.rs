@@ -51,6 +51,15 @@ pub enum JobStatus {
     Expired,
 }
 
+impl JobStatus {
+    pub(super) fn is_terminal(&self) -> bool {
+        matches!(
+            self,
+            Self::Completed | Self::Failed | Self::Cancelled | Self::Expired
+        )
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileResult {
     pub index: usize,
@@ -148,7 +157,7 @@ pub fn router_with_dir(app: AppState, root: PathBuf) -> Router<AppState> {
         }
     };
     let svc = Service {
-        app: app.clone(),
+        app,
         root,
         state: Arc::new(Mutex::new(disk)),
         cancels: Arc::new(Mutex::new(HashMap::new())),

@@ -13,27 +13,23 @@ use serde_json::{json, Value};
 
 use crate::server::AppState;
 
-use super::state::{group_id, initialize, lock_monitor, save, ReceiverSelection};
+use super::state::{
+    active_group, initialize, lock_monitor, save, seed_baseline_pending, MonitorRollback,
+    ReceiverSelection,
+};
+
+fn is_same_origin(headers: &HeaderMap) -> bool {
+    !headers.contains_key("origin")
+        || headers
+            .get("sec-fetch-site")
+            .is_some_and(|v| v == "same-origin")
+}
 
 pub async fn overview(State(state): State<AppState>) -> impl IntoResponse {
     let mut m = lock_monitor();
     initialize(&mut m);
-    let old = (
-        m.enabled,
-        m.alerts.clone(),
-        m.selection.clone(),
-        m.sync_devices.clone(),
-        m.sync_configured,
-        m.dirty,
-        m.baseline_pending.clone(),
-        m.sync_group.clone(),
-    );
-    let group = state
-        .config
-        .ai_token
-        .as_deref()
-        .filter(|t| t.len() >= 32)
-        .map(group_id);
+    let old = MonitorRollback::capture(&m);
+    let group = active_group(&state.config);
     let group_changed = m.sync_group != group;
     let stale_selection = m
         .selection
@@ -56,22 +52,15 @@ pub async fn overview(State(state): State<AppState>) -> impl IntoResponse {
         m.dirty = true;
     } else {
         m.sync_configured = group.is_some();
-        if group.is_some() && !old.4 && m.selection.is_none() && m.enabled {
+        if group.is_some() && !old.sync_configured && m.selection.is_none() && m.enabled {
             m.enabled = false;
             m.alerts.clear();
             m.dirty = true;
         }
     }
-    m.dirty |= m.sync_configured != old.4;
+    m.dirty |= m.sync_configured != old.sync_configured;
     if save(&mut m).is_err() {
-        m.enabled = old.0;
-        m.alerts = old.1;
-        m.selection = old.2;
-        m.sync_devices = old.3;
-        m.sync_configured = old.4;
-        m.dirty = old.5;
-        m.baseline_pending = old.6;
-        m.sync_group = old.7;
+        old.restore(&mut m);
     }
     let group_current = m.sync_group == group;
     let selection = m
@@ -101,29 +90,16 @@ pub async fn receiver(
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
     // JSON-only endpoint; cross-origin browser POSTs must not toggle alerts.
-    if headers.contains_key("origin")
-        && !headers
-            .get("sec-fetch-site")
-            .is_some_and(|v| v == "same-origin")
-    {
+    if !is_same_origin(&headers) {
         return (StatusCode::FORBIDDEN, "same-origin request required");
     }
     let Some(enabled) = body["enabled"].as_bool() else {
         return (StatusCode::BAD_REQUEST, "enabled must be boolean");
     };
-    let Some(token) = state.config.ai_token.as_deref().filter(|t| t.len() >= 32) else {
-        let mut m = lock_monitor();
-        initialize(&mut m);
-        let old = (
-            m.enabled,
-            m.alerts.clone(),
-            m.dirty,
-            m.selection.clone(),
-            m.sync_devices.clone(),
-            m.sync_configured,
-            m.sync_group.clone(),
-            m.baseline_pending.clone(),
-        );
+    let mut m = lock_monitor();
+    initialize(&mut m);
+    let old = MonitorRollback::capture(&m);
+    let Some(group) = active_group(&state.config) else {
         m.selection = None;
         m.sync_devices.clear();
         m.alerts.clear();
@@ -131,28 +107,13 @@ pub async fn receiver(
         m.sync_group = None;
         m.enabled = enabled;
         if enabled {
-            m.baseline_pending = m.baseline_sources.clone();
-            let device_keys = m.devices.keys().cloned().collect::<Vec<_>>();
-            m.baseline_pending.extend(device_keys);
-            m.baseline_pending.insert("local".into());
+            seed_baseline_pending(&mut m);
         } else {
             m.baseline_pending.clear();
         }
-        m.dirty |= old.0 != m.enabled
-            || old.1 != m.alerts
-            || old.3 != m.selection
-            || old.4 != m.sync_devices
-            || old.5 != m.sync_configured
-            || old.7 != m.baseline_pending;
+        m.dirty |= old.changed_receiver(&m);
         if save(&mut m).is_err() {
-            m.enabled = old.0;
-            m.alerts = old.1;
-            m.dirty = old.2;
-            m.selection = old.3;
-            m.sync_devices = old.4;
-            m.sync_configured = old.5;
-            m.sync_group = old.6;
-            m.baseline_pending = old.7;
+            old.restore(&mut m);
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "cannot save receiver setting",
@@ -160,19 +121,6 @@ pub async fn receiver(
         }
         return (StatusCode::NO_CONTENT, "");
     };
-    let mut m = lock_monitor();
-    initialize(&mut m);
-    let old = (
-        m.enabled,
-        m.alerts.clone(),
-        m.dirty,
-        m.selection.clone(),
-        m.baseline_pending.clone(),
-        m.sync_devices.clone(),
-        m.sync_configured,
-        m.sync_group.clone(),
-    );
-    let group = group_id(token);
     if m.selection.as_ref().is_some_and(|s| s.group != group) {
         m.selection = None;
         m.enabled = false;
@@ -198,10 +146,7 @@ pub async fn receiver(
             group,
         });
         m.enabled = true;
-        m.baseline_pending = m.baseline_sources.clone();
-        let device_keys = m.devices.keys().cloned().collect::<Vec<_>>();
-        m.baseline_pending.extend(device_keys);
-        m.baseline_pending.insert("local".into());
+        seed_baseline_pending(&mut m);
         m.alerts.clear();
     } else {
         // A local release only wins when this device currently owns the declaration.
@@ -222,14 +167,7 @@ pub async fn receiver(
     }
     m.dirty = true;
     if save(&mut m).is_err() {
-        m.enabled = old.0;
-        m.alerts = old.1;
-        m.dirty = old.2;
-        m.selection = old.3;
-        m.baseline_pending = old.4;
-        m.sync_devices = old.5;
-        m.sync_configured = old.6;
-        m.sync_group = old.7;
+        old.restore(&mut m);
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
             "cannot save receiver setting",
@@ -280,11 +218,7 @@ pub async fn tools() -> axum::response::Response {
 }
 
 pub async fn bind_tool(headers: HeaderMap, Json(body): Json<Value>) -> axum::response::Response {
-    if headers.contains_key("origin")
-        && !headers
-            .get("sec-fetch-site")
-            .is_some_and(|v| v == "same-origin")
-    {
+    if !is_same_origin(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let tool = body["tool"].as_str().unwrap_or("");

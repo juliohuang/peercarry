@@ -584,7 +584,7 @@ fn feed_validation_rejects_bad_hashes_and_non_advancing_cursors() {
         protocol: SYNC_PROTOCOL,
         items: vec![SyncFeedItem {
             note_id: item.id.clone(),
-            versions: vec![version.clone()],
+            versions: vec![version],
         }],
         next_after: Some(cursor.clone()),
     };
@@ -1226,7 +1226,7 @@ fn clock_and_head_limits_reject_without_dropping_existing_versions() {
             replica,
         )
         .unwrap();
-        match merge_version(&content.id, &mut heads, version.clone()) {
+        match merge_version(&content.id, &mut heads, version) {
             Ok(true) => {}
             Err(error) => overflow = Some(error),
             other => panic!("unexpected merge result at branch {index}: {other:?}"),

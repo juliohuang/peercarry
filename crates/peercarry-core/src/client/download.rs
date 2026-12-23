@@ -117,7 +117,7 @@ impl PeerClient {
                 .map(|m| m.len())
                 .unwrap_or(0);
             let meta = read_download_meta(&meta_path).await?;
-            let mut req = self.request_with_transfer(reqwest::Method::GET, url);
+            let mut req = self.build_request(&self.transfer_http, reqwest::Method::GET, url);
             let requested_range = existing_len > 0
                 && meta
                     .as_ref()
@@ -131,7 +131,7 @@ impl PeerClient {
                 );
             }
             let resp = tokio::time::timeout(
-                Duration::from_secs(self.transfer_prepare_timeout_secs.max(1)),
+                Duration::from_secs(self.transfer_prepare_timeout_secs),
                 req.send(),
             )
             .await
@@ -208,9 +208,7 @@ impl PeerClient {
                 )?;
             } else if resp.status() == StatusCode::OK && existing_len > 0 {
                 // A 200 means the peer ignored the range or the source changed.
-                if existing_len > 0 {
-                    tokio::fs::File::create(&part).await?;
-                }
+                tokio::fs::File::create(&part).await?;
             }
             let mode_append = resumed;
             let new_meta = DownloadMeta {
@@ -289,16 +287,6 @@ impl PeerClient {
                 }
             }
         }
-    }
-
-    fn request_with_transfer(&self, method: reqwest::Method, url: &str) -> reqwest::RequestBuilder {
-        let mut req = self.transfer_http.request(method, url);
-        if let Some(token) = &self.token {
-            if !token.is_empty() {
-                req = req.header(protocol::TOKEN_HEADER, token);
-            }
-        }
-        req
     }
 }
 

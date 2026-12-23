@@ -9,8 +9,8 @@ use serde_json::{json, Value};
 use crate::{config::Config, paths, protocol};
 
 use super::state::{
-    group_id, initialize, lock_monitor, merge_selection, record, record_failure, save,
-    ReceiverSelection,
+    active_group, initialize, lock_monitor, merge_selection, record, record_failure, save,
+    MonitorRollback, ReceiverSelection,
 };
 
 async fn fetch(
@@ -91,8 +91,7 @@ pub async fn run(config: Arc<Config>) {
         {
             let mut m = lock_monitor();
             initialize(&mut m);
-            if let Some(token) = config.ai_token.as_deref().filter(|t| t.len() >= 32) {
-                let group = group_id(token);
+            if let Some(group) = active_group(&config) {
                 let group_changed = m.sync_group.as_deref() != Some(&group);
                 let stale_selection = m.selection.as_ref().is_some_and(|s| s.group != group);
                 if group_changed || stale_selection {
@@ -155,19 +154,17 @@ pub async fn run(config: Arc<Config>) {
                 let address = peer.addr_with_port(config.network.port);
                 let result = if !peer.online {
                     Err(anyhow::anyhow!("设备离线 / Device offline"))
-                } else if let Some(address) = address {
-                    fetch(client, config, &address).await
+                } else if let Some(address) = address.as_deref() {
+                    fetch(client, config, address).await
                 } else {
                     Err(anyhow::anyhow!("没有设备地址 / Missing address"))
                 };
-                let selection = if peer.online {
-                    if let Some(address) = peer.addr_with_port(config.network.port) {
-                        fetch_selection(client, config, &address).await
-                    } else {
-                        Err(anyhow::anyhow!("no address"))
-                    }
-                } else {
+                let selection = if !peer.online {
                     Err(anyhow::anyhow!("offline"))
+                } else if let Some(address) = address.as_deref() {
+                    fetch_selection(client, config, address).await
+                } else {
+                    Err(anyhow::anyhow!("no address"))
                 };
                 (peer.node_id, peer.host, result, selection)
             }
@@ -177,25 +174,14 @@ pub async fn run(config: Arc<Config>) {
         .await;
         {
             let mut m = lock_monitor();
-            let receiver_before = (
-                m.enabled,
-                m.alerts.clone(),
-                m.selection.clone(),
-                m.baseline_pending.clone(),
-                m.dirty,
-                m.baseline_sources.clone(),
-            );
+            let receiver_before = MonitorRollback::capture(&m);
             m.sync_devices.clear();
             for (key, device) in &mut m.devices {
                 if key != "local" {
                     device["online"] = json!(false);
                 }
             }
-            let group = config
-                .ai_token
-                .as_deref()
-                .filter(|t| t.len() >= 32)
-                .map(group_id);
+            let group = active_group(&config);
             for (_, _, _, selection) in &results {
                 if let (Some(group), Ok(Some(selection))) = (&group, selection) {
                     merge_selection(&mut m, selection.clone(), group);
@@ -232,13 +218,7 @@ pub async fn run(config: Arc<Config>) {
                 }
             }
             if let Err(error) = save(&mut m) {
-                m.enabled = receiver_before.0;
-                m.alerts = receiver_before.1;
-                m.selection = receiver_before.2;
-                m.baseline_pending = receiver_before.3;
-                m.dirty = true;
-                m.baseline_sources = receiver_before.5;
-                m.sync_devices.clear();
+                receiver_before.restore_after_poll_save_failure(&mut m);
                 tracing::warn!("AI notification state save failed: {error}");
             }
         }

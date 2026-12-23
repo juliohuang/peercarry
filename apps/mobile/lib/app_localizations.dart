@@ -30,7 +30,6 @@ class AppLocalizations {
     'english': ('English', 'English'),
     'language': ('语言', 'Language'),
     'languageTitle': ('显示语言', 'Display language'),
-    'languageSaved': ('语言偏好已保存', 'Language preference saved'),
     'languageSaveFailed': (
       '语言设置仅在本次运行有效，无法保存。',
       'Language setting applies for this session but could not be saved.'
@@ -133,7 +132,6 @@ class AppLocalizations {
     ),
     'copySuccess': ('已复制到剪贴板', 'Copied to clipboard'),
     'copyFailed': ('复制失败，请重试', 'Copy failed. Please try again.'),
-    'historyUnavailable': ('历史记录暂不可用', 'History is temporarily unavailable'),
     'processing': ('正在处理，请稍候…', 'Working…'),
     'uploading': (
       '正在上传 {percent}% · 请保持应用在前台',
@@ -155,7 +153,6 @@ class AppLocalizations {
       'Capture content on the computer, then tap refresh.'
     ),
     'previewOnly': ('仅预览', 'Preview only'),
-    'connectionSettings': ('连接设置', 'Connection settings'),
     'connectHeading': ('连接设备', 'Connect devices'),
     'connectSubtitle': (
       '手机与电脑，扫码即可配对。',
@@ -165,11 +162,8 @@ class AppLocalizations {
       '手机无需安装 VPN。配对信息仅在本次会话保留，重启后请重新扫码。上传时保持应用在前台。',
       'No VPN is needed on your phone. Pairing data stays in this session; scan again after restarting. Keep the app in the foreground during uploads.'
     ),
-    'scanPairingCode': ('扫描配对码', 'Scan pairing code'),
-    'pastePairingCode': ('粘贴配对码', 'Paste pairing code'),
     'loginPageTitle': ('登录协助', 'Login assistance'),
     'connectionEnded': ('连接已结束', 'Connection ended'),
-    'connectionFailed': ('连接失败', 'Connection failed'),
     'loginConfirmTitle': ('确认登录已完成？', 'Confirm that sign-in is complete?'),
     'loginRevokeNotice': (
       '将撤销手机操作权限并清除当前画面。',
@@ -209,8 +203,6 @@ class AppLocalizations {
     'screenTap': ('画面点击', 'Screen tap'),
     'fillTargetFields': ('填写目标字段', 'Fill target fields'),
     'disconnectRevoke': ('断开并撤销', 'Disconnect and revoke'),
-    'loginCompleted': ('登录完成', 'Sign-in complete'),
-    'loginStatus': ('登录协助状态', 'Login assistance status'),
     'awaitingTarget': ('等待你确认目标', 'Waiting for you to confirm the target'),
     'phoneControl': ('手机接管中', 'Phone in control'),
     'targetChanged': ('目标已变化，操作已暂停', 'Target changed; actions paused'),
@@ -219,15 +211,12 @@ class AppLocalizations {
     'cancelled': ('已取消', 'Cancelled'),
     'executorResumeFailed': ('执行器恢复失败', 'Could not resume executor'),
     'connectionStateNone': ('未连接', 'Not connected'),
-    'waitConfirmation': ('等待确认目标', 'Waiting for target confirmation'),
     'refreshPageQuestion': ('查看整个标签页？', 'View the entire tab?'),
     'fullPageNotice': (
       '整页内容将显示在此手机上，点击范围仍限于原登录区域。',
       'The full page will appear on this phone; taps remain limited to the original sign-in area.'
     ),
     'allowView': ('允许查看', 'Allow viewing'),
-    'viewMore': ('查看', 'View'),
-    'viewport': ('查看范围', 'Viewing area'),
     'privateFill': ('私密填写', 'Private entry'),
     'accountField': ('账号', 'Account'),
     'verificationCode': ('验证码', 'Verification code'),
@@ -238,16 +227,11 @@ class AppLocalizations {
       'Camera unavailable. Return to use manual pairing.'
     ),
     'scanHint': ('将电脑端二维码放入取景框内', 'Place the computer QR code in the frame'),
-    'cameraPermission': (
-      '无法使用相机，请返回并使用手动配对',
-      'Could not use camera. Return and pair manually.'
-    ),
     'vaultUnlocked': ('账号库已解锁。', 'Vault unlocked.'),
     'vaultLocked': ('账号库已锁定。', 'Vault locked.'),
     'entryAdded': ('条目已新增。', 'Entry added.'),
     'entrySaved': ('条目已保存。', 'Entry saved.'),
     'entryDeleted': ('条目已删除。', 'Entry deleted.'),
-    'connectionDetail': ('地址', 'Address'),
     'tlsEnabled': ('连接安全', 'Connection security'),
     'tlsEnabledValue': ('TLS 已启用', 'TLS enabled'),
     'expiresReminder': ('到期提醒', 'Expiration reminder'),
@@ -258,12 +242,6 @@ class AppLocalizations {
     'computerOneTime': ('电脑端一次性配对资料', 'One-time pairing data from computer'),
     'screenOperation': ('画面操作', 'Screen controls'),
     'privateFillTitle': ('目标字段', 'Target fields'),
-    'screenSignIn': ('查看登录页内容', 'View sign-in page'),
-    'loginCompletedRevoked': (
-      '登录完成后，手机操作权限已撤销',
-      'Phone control has been revoked after sign-in'
-    ),
-    'cannotOpenCamera': ('无法打开相机', 'Could not open camera'),
     'loginPairFailed': (
       '无法配对，请检查配对内容后重试',
       'Could not pair. Check the pairing data and try again.'
@@ -338,10 +316,7 @@ class AppLocalizations {
     'website': ('网站', 'Website'),
     'systemCategory': ('系统', 'System'),
     'databaseCategory': ('数据库', 'Database'),
-    'server': ('服务器', 'Server'),
     'database': ('数据库', 'Database'),
-    'network': ('网络设备', 'Network device'),
-    'other': ('其他', 'Other'),
   };
 
   String text(String key) {

@@ -232,10 +232,7 @@ pub(super) async fn remove(State(s): State<Service>, AxumPath(id): AxumPath<Stri
     let Some(i) = state.jobs.iter().position(|j| j.id == id) else {
         return fail(StatusCode::NOT_FOUND, "transfer not found");
     };
-    if !matches!(
-        state.jobs[i].status,
-        JobStatus::Completed | JobStatus::Failed | JobStatus::Cancelled | JobStatus::Expired
-    ) {
+    if !state.jobs[i].status.is_terminal() {
         return fail(
             StatusCode::CONFLICT,
             "only terminal transfers can be deleted",
@@ -268,10 +265,7 @@ pub(super) async fn cancel(State(s): State<Service>, AxumPath(id): AxumPath<Stri
     let Some(i) = state.jobs.iter().position(|j| j.id == id) else {
         return fail(StatusCode::NOT_FOUND, "transfer not found");
     };
-    if matches!(
-        state.jobs[i].status,
-        JobStatus::Completed | JobStatus::Failed | JobStatus::Cancelled | JobStatus::Expired
-    ) {
+    if state.jobs[i].status.is_terminal() {
         return fail(StatusCode::CONFLICT, "transfer is terminal");
     }
     let old = state.jobs[i].clone();
