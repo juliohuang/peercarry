@@ -2,64 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'app_theme.dart';
 import 'app_localizations.dart';
+import 'app_theme.dart';
+import 'vault_models.dart';
+import 'vault_widgets.dart';
 
-enum VaultCategory { system, database, redis, website }
-
-String _categoryLabel(VaultCategory value, AppLocalizations l10n) =>
-    switch (value) {
-      VaultCategory.system => l10n.text('systemCategory'),
-      VaultCategory.database => l10n.text('databaseCategory'),
-      VaultCategory.redis => 'Redis',
-      VaultCategory.website => l10n.text('website'),
-    };
-
-class VaultEntry {
-  const VaultEntry({
-    required this.id,
-    required this.name,
-    required this.category,
-    required this.environment,
-    required this.address,
-    this.port,
-    required this.username,
-    required this.password,
-    required this.tls,
-    required this.usage,
-    required this.tags,
-    required this.updatedAt,
-    this.databaseName,
-    this.expiresAt,
-  });
-
-  final String id;
-  final String name;
-  final VaultCategory category;
-  final String environment;
-  final String address;
-  final int? port;
-  final String username;
-  final String password;
-  final bool tls;
-  final String usage;
-  final List<String> tags;
-  final String? databaseName;
-  final DateTime? expiresAt;
-  final DateTime updatedAt;
-}
-
-/// UI boundary for a separately implemented, authenticated encrypted vault.
-/// This interface intentionally contains no HTTP or cryptographic behavior.
-abstract interface class VaultController {
-  bool get isAvailable;
-  Future<void> unlock(String masterPassword);
-  Future<void> lock();
-  Future<List<VaultEntry>> list({String query = ''});
-  Future<VaultEntry> create(VaultEntry entry);
-  Future<VaultEntry> update(VaultEntry entry);
-  Future<void> delete(String id);
-}
+export 'vault_models.dart' show VaultCategory, VaultController, VaultEntry;
 
 class VaultPage extends StatefulWidget {
   const VaultPage({super.key, this.controller});
@@ -253,7 +201,7 @@ class _VaultPageState extends State<VaultPage> with WidgetsBindingObserver {
     _modalOpen = true;
     final entry = await showDialog<VaultEntry>(
       context: context,
-      builder: (_) => _VaultEntryDialog(entry: existing),
+      builder: (_) => VaultEntryDialog(entry: existing),
     );
     _modalOpen = false;
     if (entry == null || !mounted) return;
@@ -346,7 +294,7 @@ class _VaultPageState extends State<VaultPage> with WidgetsBindingObserver {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
                 children: [
-                  const _VaultHeader(),
+                  const VaultHeader(),
                   const SizedBox(height: 16),
                   if (!_available) _unavailableCard(),
                   if (_available && !_unlocked) _unlockCard(),
@@ -460,7 +408,7 @@ class _VaultPageState extends State<VaultPage> with WidgetsBindingObserver {
           Wrap(spacing: 8, runSpacing: 4, children: [
             _categoryChip(null, l10n.text('all')),
             for (final category in VaultCategory.values)
-              _categoryChip(category, _categoryLabel(category, l10n)),
+              _categoryChip(category, vaultCategoryLabel(category, l10n)),
           ]),
           const SizedBox(height: 12),
           if (_visibleEntries.isEmpty)
@@ -472,7 +420,12 @@ class _VaultPageState extends State<VaultPage> with WidgetsBindingObserver {
             )
           else
             for (final entry in _visibleEntries) ...[
-              _entryCard(entry),
+              VaultEntryCard(
+                key: ValueKey(entry.id),
+                entry: entry,
+                onEdit: () => unawaited(_edit(entry)),
+                onDelete: () => unawaited(_delete(entry)),
+              ),
               const SizedBox(height: 10),
             ],
         ],
@@ -482,318 +435,5 @@ class _VaultPageState extends State<VaultPage> with WidgetsBindingObserver {
         label: Text(label),
         selected: _category == value,
         onSelected: (_) => setState(() => _category = value),
-      );
-
-  Widget _entryCard(VaultEntry entry) => _VaultEntryCard(
-        key: ValueKey(entry.id),
-        entry: entry,
-        onEdit: () => unawaited(_edit(entry)),
-        onDelete: () => unawaited(_delete(entry)),
-      );
-}
-
-class _VaultHeader extends StatelessWidget {
-  const _VaultHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(l10n.text('vaultPrivacyTitle'),
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        Text(l10n.text('vaultPrivacy'),
-            style: const TextStyle(color: CarryColors.muted, height: 1.4)),
-      ],
-    );
-  }
-}
-
-class _VaultEntryCard extends StatefulWidget {
-  const _VaultEntryCard({
-    super.key,
-    required this.entry,
-    required this.onEdit,
-    required this.onDelete,
-  });
-
-  final VaultEntry entry;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
-
-  @override
-  State<_VaultEntryCard> createState() => _VaultEntryCardState();
-}
-
-class _VaultEntryCardState extends State<_VaultEntryCard> {
-  bool _revealPassword = false;
-  AppLocalizations get l10n => AppLocalizations.of(context);
-
-  @override
-  void didUpdateWidget(covariant _VaultEntryCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.entry.id != widget.entry.id ||
-        oldWidget.entry.password != widget.entry.password) {
-      _revealPassword = false;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final entry = widget.entry;
-    return CarryCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Icon(Icons.key_rounded, color: CarryColors.forest),
-          const SizedBox(width: 10),
-          Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(entry.name,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700, fontSize: 16)),
-              const SizedBox(height: 3),
-              Text(
-                  '${_categoryLabel(entry.category, l10n)} · ${entry.environment}',
-                  style:
-                      const TextStyle(color: CarryColors.muted, fontSize: 12)),
-            ]),
-          ),
-          IconButton(
-            tooltip: l10n.text('editEntry'),
-            onPressed: widget.onEdit,
-            icon: const Icon(Icons.edit_outlined),
-          ),
-          IconButton(
-            tooltip: l10n.text('deleteEntry'),
-            onPressed: widget.onDelete,
-            icon: const Icon(Icons.delete_outline),
-          ),
-        ]),
-        const SizedBox(height: 10),
-        _detail(
-            l10n.text('address'),
-            entry.port == null
-                ? entry.address
-                : '${entry.address}:${entry.port}'),
-        if (entry.username.isNotEmpty)
-          _detail(l10n.text('username'), entry.username),
-        Row(children: [
-          Expanded(
-              child: _detail(l10n.text('password'),
-                  _revealPassword ? entry.password : '••••••••')),
-          IconButton(
-            tooltip: _revealPassword
-                ? l10n.text('hidePassword')
-                : l10n.text('showPassword'),
-            onPressed: () => setState(() => _revealPassword = !_revealPassword),
-            icon:
-                Icon(_revealPassword ? Icons.visibility_off : Icons.visibility),
-          ),
-        ]),
-        if (entry.databaseName?.isNotEmpty == true)
-          _detail(l10n.text('database'), entry.databaseName!),
-        if (entry.tls)
-          _detail(l10n.text('tlsEnabled'), l10n.text('tlsEnabledValue')),
-        if (entry.usage.isNotEmpty)
-          _detail(l10n.text('usageOptional'), entry.usage),
-        if (entry.tags.isNotEmpty)
-          _detail(l10n.text('tagsOptional'), entry.tags.join(' · ')),
-        if (entry.expiresAt != null)
-          _detail(
-              l10n.text('expiresReminder'),
-              MaterialLocalizations.of(context)
-                  .formatShortDate(entry.expiresAt!)),
-      ]),
-    );
-  }
-
-  Widget _detail(String label, String value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(
-            width: 72,
-            child:
-                Text(label, style: const TextStyle(color: CarryColors.muted)),
-          ),
-          Expanded(child: Text(value)),
-        ]),
-      );
-}
-
-class _VaultEntryDialog extends StatefulWidget {
-  const _VaultEntryDialog({this.entry});
-  final VaultEntry? entry;
-
-  @override
-  State<_VaultEntryDialog> createState() => _VaultEntryDialogState();
-}
-
-class _VaultEntryDialogState extends State<_VaultEntryDialog>
-    with WidgetsBindingObserver {
-  AppLocalizations get l10n => AppLocalizations.of(context);
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _name;
-  late final TextEditingController _environment;
-  late final TextEditingController _address;
-  late final TextEditingController _port;
-  late final TextEditingController _username;
-  late final TextEditingController _password;
-  late final TextEditingController _database;
-  late final TextEditingController _usage;
-  late final TextEditingController _tags;
-  late VaultCategory _category;
-  bool _tls = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    final entry = widget.entry;
-    _name = TextEditingController(text: entry?.name ?? '');
-    _environment = TextEditingController(text: entry?.environment ?? '');
-    _address = TextEditingController(text: entry?.address ?? '');
-    _port = TextEditingController(
-        text: entry?.port == null ? '' : '${entry!.port}');
-    _username = TextEditingController(text: entry?.username ?? '');
-    _password = TextEditingController(text: entry?.password ?? '');
-    _database = TextEditingController(text: entry?.databaseName ?? '');
-    _usage = TextEditingController(text: entry?.usage ?? '');
-    _tags = TextEditingController(text: entry?.tags.join(', ') ?? '');
-    _category = entry?.category ?? VaultCategory.website;
-    _tls = entry?.tls ?? false;
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    for (final controller in [
-      _name,
-      _environment,
-      _address,
-      _port,
-      _username,
-      _password,
-      _database,
-      _usage,
-      _tags,
-    ]) {
-      controller.clear();
-      controller.dispose();
-    }
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && mounted) {
-      _password.clear();
-    }
-  }
-
-  TextFormField _field(String label, TextEditingController controller,
-          {bool secret = false,
-          bool required = false,
-          TextInputType? keyboardType}) =>
-      TextFormField(
-        controller: controller,
-        obscureText: secret,
-        enableSuggestions: false,
-        autocorrect: false,
-        keyboardType: keyboardType,
-        decoration: InputDecoration(labelText: label),
-        validator: (value) {
-          if (required && (value == null || value.trim().isEmpty)) {
-            return l10n.format('requiredField', {'name': label});
-          }
-          if (controller == _port && value != null && value.trim().isNotEmpty) {
-            final port = int.tryParse(value.trim());
-            if (port == null || port < 1 || port > 65535) {
-              return l10n.text('invalidPort');
-            }
-          }
-          return null;
-        },
-      );
-
-  void _save() {
-    if (!_formKey.currentState!.validate()) return;
-    final now = DateTime.now();
-    final entry = VaultEntry(
-      id: widget.entry?.id ?? '',
-      name: _name.text.trim(),
-      category: _category,
-      environment: _environment.text.trim(),
-      address: _address.text.trim(),
-      port: int.tryParse(_port.text.trim()),
-      username: _username.text.trim(),
-      password: _password.text,
-      databaseName:
-          _database.text.trim().isEmpty ? null : _database.text.trim(),
-      tls: _tls,
-      usage: _usage.text.trim(),
-      tags: _tags.text
-          .split(',')
-          .map((tag) => tag.trim())
-          .where((tag) => tag.isNotEmpty)
-          .toList(),
-      expiresAt: widget.entry?.expiresAt,
-      updatedAt: now,
-    );
-    Navigator.pop(context, entry);
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.entry == null
-            ? l10n.text('newEntry')
-            : l10n.text('editAccountEntry')),
-        content: SizedBox(
-          width: 480,
-          child: SingleChildScrollView(
-            child: Form(
-              key: _formKey,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                DropdownButtonFormField<VaultCategory>(
-                  initialValue: _category,
-                  decoration: InputDecoration(labelText: l10n.text('category')),
-                  items: [
-                    for (final category in VaultCategory.values)
-                      DropdownMenuItem(
-                          value: category,
-                          child: Text(_categoryLabel(category, l10n))),
-                  ],
-                  onChanged: (value) =>
-                      setState(() => _category = value ?? _category),
-                ),
-                _field(l10n.text('name'), _name, required: true),
-                _field(l10n.text('environment'), _environment),
-                _field(l10n.text('address'), _address, required: true),
-                _field(l10n.text('portOptional'), _port,
-                    keyboardType: TextInputType.number),
-                _field(l10n.text('username'), _username),
-                _field(l10n.text('password'), _password, secret: true),
-                _field(l10n.text('databaseOptional'), _database),
-                _field(l10n.text('usageOptional'), _usage),
-                _field(l10n.text('tagsOptional'), _tags),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l10n.text('enableTls')),
-                  value: _tls,
-                  onChanged: (value) => setState(() => _tls = value),
-                ),
-              ]),
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(l10n.text('cancel'))),
-          FilledButton(onPressed: _save, child: Text(l10n.text('save'))),
-        ],
       );
 }
